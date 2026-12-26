@@ -1,0 +1,49 @@
+const fmt=n=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:6}).format(n);
+function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean)}
+function calculate(c,v){
+  const rows=c.table?.rows||[];
+  const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="lookup"){return hits.length?{value:fmt(rows[hits[0]][1])+" м³",description:"Первое точное совпадение.",hits:[hits[0]]}:{value:"#N/A",description:"Такого ИНН в таблице нет.",hits:[]}}
+  if(c.id==="sumif"){return {value:fmt(hits.reduce((s,i)=>s+rows[i][2],0))+" м³",description:hits.length?"Сумма по "+hits.length+" совпадениям.":"Совпадений нет; SUMIF возвращает 0.",hits}}
+  if(c.id==="sumifs"){const selected=rows.map((r,i)=>r[0]===v.zone&&r[1]===v.month?i:-1).filter(i=>i>=0);return {value:fmt(selected.reduce((sum,i)=>sum+rows[i][2],0))+" м³",description:selected.length?"Совпало по обоим условиям: "+selected.length+" строк(и).":"Совпадений нет; 0 означает отсутствие подходящих строк.",hits:selected}}
+  if(c.id==="countif"){return {value:String(hits.length),description:hits.length? "Число строк с выбранным ИНН.":"В исходном реестре этого ИНН нет.",hits}}
+  if(c.id==="if"){const yes=v.status==="Да",raw=yes?v.meter:v.estimate;if(raw===""||!Number.isFinite(Number(raw)))return{value:"Введите объём",description:"Заполни выбранный источник числом."};return{value:fmt(Number(raw))+" м³",description:yes?"Взято из J12: условие верно.":"Взято из K12: условие неверно."}}
+  if(c.id==="contracts"){const issued=splitNumbers(v.issued),returned=splitNumbers(v.returned),result=issued.map(x=>[x,returned.filter(y=>y===x).length]),missing=result.filter(x=>x[1]===0).length;return{value:missing+" из "+issued.length,description:"Строк выданных договоров без записи о возврате.",contractRows:result}}
+  if(c.id==="centeracross"){
+    const mode=v.mode, title=String(v.title??"");
+    const merged=mode==="Merge & Center";
+    const across=mode==="Center Across Selection";
+    return {value:merged?"1 объединённая": "4 отдельные",description:merged?"A1:D1 превращаются в одну объединённую область.":across?"Заголовок в A1 отображается по центру диапазона; B1:D1 остаются отдельными пустыми ячейками.":"Обычное Center выравнивает текст только в пределах A1.",centerPreview:{title,merged,across}};
+  }
+  if(c.id==="autofit"){const name=String(v.name??"");const width=Math.max(14,[...name].length+2);return{value:width+" ≈ зн.",description:"Приблизительная ширина в знаках для демонстрации. Реальная ширина Excel зависит от шрифта и остальных ячеек столбца.",autoPreview:{name,width}}}
+  if(c.id==="autoborders"){const formatRows=[[v.r2,"ООО «Пример»","12 000"],[v.r3,"",""],[v.r4,"",""]];const framed=formatRows.map((r,i)=>String(r[0]??"")!==""?i:-1).filter(i=>i>=0);return {value:framed.length+" из "+formatRows.length,description:"Строки, у которых по условию появляются границы.",formatRows,framed}}
+  if(c.id==="pivot"){
+    const selected=rows.filter(r=>v.month==="Все"||r[1]===v.month),flipped=v.layout==="Месяц / Район",a=flipped?1:0,b=flipped?0:1,
+      rowKeys=[...new Set(selected.map(r=>r[a]))],colKeys=[...new Set(selected.map(r=>r[b]))],
+      total=selected.reduce((sum,r)=>sum+r[3],0),sumFor=(rk,ck)=>selected.filter(r=>(rk===null||r[a]===rk)&&(ck===null||r[b]===ck)).reduce((sum,r)=>sum+r[3],0);
+    const pivotTable={headers:[flipped?"Месяц":"Район",...colKeys,"Итого"],rows:[...rowKeys.map(rk=>[rk,...colKeys.map(ck=>sumFor(rk,ck)),sumFor(rk,null)]),["Итого",...colKeys.map(ck=>sumFor(null,ck)),total]],numeric:colKeys.map((_,i)=>i+1).concat(colKeys.length+1)};
+    return {value:fmt(total)+" м³",description:"Сводный итог по "+selected.length+" строкам. Перестановка полей не меняет сумму.",pivotTable,hits:rows.map((r,i)=>selected.includes(r)?i:-1).filter(i=>i>=0)};
+  }
+  if(c.id==="copilotcanvas"){
+    const selected=rows.filter(r=>v.zone==="Все"||r[0]===v.zone),p=selected.reduce((s,r)=>s+r[1],0),u=selected.reduce((s,r)=>s+r[2],0),d=p-u;
+    return {value:p?fmt(Math.round(d/p*10000)/100)+"%":"Не определено",description:"Поставка: "+fmt(p)+" м³; учтено: "+fmt(u)+" м³; разность: "+fmt(d)+" м³.",hits:rows.map((r,i)=>selected.includes(r)?i:-1).filter(i=>i>=0)};
+  }
+  if(c.id==="subtotal"){
+    const eligible=rows.map((r,i)=>{
+      const filtered=v.district!=="Все"&&r[0]!==v.district;
+      const hidden=i===1&&v.hidden==="Скрыта вручную";
+      const included=v.method==="SUM"||(!filtered&&(v.method==="SUBTOTAL(9)"||!hidden));
+      return {i,included,visible:!filtered&&!hidden,reason:filtered?"Скрыта фильтром":hidden?"Скрыта вручную":"Видна"};
+    });
+    const sum=eligible.filter(x=>x.included).reduce((a,x)=>a+rows[x.i][2],0);
+    return{value:fmt(sum)+" м³",description:v.method+" считает "+eligible.filter(x=>x.included).length+" из "+rows.length+" строк.",subtotalTable:{headers:[...c.table.headers,"Видимость","Учтена"],rows:rows.map((r,i)=>[...r,eligible[i].reason,eligible[i].included?"Да":"Нет"]),numeric:[2]},hits:eligible.filter(x=>x.included).map(x=>x.i)};
+  }
+  if(c.id==="slicer"){
+    const visible=rows.filter(r=>(v.district==="Все"||r[0]===v.district)&&(v.month==="Все"||r[1]===v.month));
+    return{value:fmt(visible.reduce((sum,r)=>sum+r[3],0))+" м³",description:"Видимых строк: "+visible.length+" из "+rows.length+".",slicerTable:{...c.table,rows:visible}};
+  }
+  if(c.id==="concat"){return{value:String(v.number)+" — "+String(v.name),description:"Текст из двух ячеек с разделителем."}}
+  return {value:"",description:""}
+}
+function matches(c,query="",filter="all",favorites=[]){const text=[c.title,c.short,c.fn,c.group,c.keywords,c.summary].join(" ").toLowerCase().replace(/ё/g,"е");return (filter==="all"||filter===c.group||filter==="Избранное"&&favorites.includes(c.id))&&query.toLowerCase().replace(/ё/g,"е").trim().split(/\s+/).every(word=>text.includes(word))}
+if(typeof module!=="undefined")module.exports={calculate,matches};
