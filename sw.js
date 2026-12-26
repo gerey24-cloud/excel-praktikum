@@ -1,5 +1,5 @@
 // Regenerate VERSION whenever a deployed app asset changes.
-const VERSION = "a8d0dd7edc32acbe";
+const VERSION = "b63c480c600a6a25";
 const BASE=new URL("./",self.location.href);
 const PREFIX="excel-praktikum:"+BASE.pathname+":";
 const CACHE=PREFIX+VERSION;
@@ -24,3 +24,4 @@ self.addEventListener("fetch",event=>{
   event.respondWith(caches.open(CACHE).then(async c=>await c.match(url.href)||fetch(event.request)));
  }
 });
+

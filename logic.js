@@ -42,8 +42,20 @@ function calculate(c,v){
     const visible=rows.filter(r=>(v.district==="Все"||r[0]===v.district)&&(v.month==="Все"||r[1]===v.month));
     return{value:fmt(visible.reduce((sum,r)=>sum+r[3],0))+" м³",description:"Видимых строк: "+visible.length+" из "+rows.length+".",slicerTable:{...c.table,rows:visible}};
   }
+  if(c.id==="dynamicsearch"){
+    const needle=String(v.search??""); let pattern="";
+    for(let i=0;i<needle.length;i++){
+      const ch=needle[i];
+      const literal=x=>x.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&");
+      if(ch==="~"&&i+1<needle.length&&"*?~".includes(needle[i+1])){pattern+=literal(needle[++i]);}
+      else if(ch==="*")pattern+=".*";else if(ch==="?")pattern+=".";else pattern+=literal(ch);
+    }
+    const re=new RegExp(pattern,"isu"),selected=rows.map((r,i)=>re.test(r.slice(0,3).join("|"))?i:-1).filter(i=>i>=0);
+    return {value:selected.length+" из "+rows.length,description:selected.length?"Найдено строк: "+selected.length+".":"Нет совпадений",hits:selected,searchTable:{...c.table,rows:selected.map(i=>rows[i])}};
+  }
   if(c.id==="concat"){return{value:String(v.number)+" — "+String(v.name),description:"Текст из двух ячеек с разделителем."}}
   return {value:"",description:""}
 }
 function matches(c,query="",filter="all",favorites=[]){const text=[c.title,c.short,c.fn,c.group,c.keywords,c.summary].join(" ").toLowerCase().replace(/ё/g,"е");return (filter==="all"||filter===c.group||filter==="Избранное"&&favorites.includes(c.id))&&query.toLowerCase().replace(/ё/g,"е").trim().split(/\s+/).every(word=>text.includes(word))}
 if(typeof module!=="undefined")module.exports={calculate,matches};
+
