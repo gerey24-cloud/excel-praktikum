@@ -1576,6 +1576,123 @@ const CASES=[
       "https://support.microsoft.com/en-us/excel/get-started/filter-data-in-a-pivottable"
     ]
   ]
+},
+{
+  "id": "reviewrows",
+  "addedDate": "2026-12-27",
+  "origin": "video",
+  "title": "Отмечать проверенные строки одним двойным щелчком",
+  "short": "Проверенные строки остаются зелёными",
+  "fn": "VBA · BeforeDoubleClick",
+  "group": "Реестры",
+  "keywords": "строка проверка сверка подсветка цвет отметка проверено двойной щелчок контроль реестр",
+  "summary": "В реестре договоров или показаний зелёный цвет сохраняется после перехода к другой строке и после сохранения книги. Отметка подтверждается двойным щелчком по номеру договора, а не случайным выбором строки.",
+  "formulaHeading": "Код VBA для модуля листа",
+  "formula": "Private Sub Worksheet_BeforeDoubleClick(ByVal Target As Range, Cancel As Boolean)\n    If Target.CountLarge <> 1 Then Exit Sub\n    If Intersect(Target, Me.Range(\"A2:A1000\")) Is Nothing Then Exit Sub\n    If IsError(Target.Value2) Then Exit Sub\n    If Len(Target.Value2) = 0 Then Exit Sub\n    Cancel = True\n    With Me.Cells(Target.Row, \"E\")\n        If .Value2 = 1 Then\n            .ClearContents\n        Else\n            .Value2 = 1\n        End If\n    End With\nEnd Sub",
+  "args": [
+    [
+      "A2:D1000 + E1 «Проверено»",
+      "В учебном примере A:D — данные, E — новый свободный столбец отметок. В рабочей книге проверь, что E пуст, и адаптируй диапазон. Не изменяй существующие данные."
+    ],
+    [
+      "Home → Conditional Formatting → New Rule → Use a formula",
+      "Выдели A2:D1000, введи =$E2=1, выбери светло-зелёную заливку. E можно скрыть; отметки сохраняются в ячейках."
+    ],
+    [
+      "Правый щелчок по вкладке листа → View Code",
+      "Вставь код в модуль нужного листа, а не в обычный Module. Если обработчик BeforeDoubleClick уже есть, объедини логику, не дублируй его."
+    ],
+    [
+      "Save As → Excel Macro-Enabled Workbook (*.xlsm)",
+      "Сохрани копию. Двойной щелчок по номеру договора в A включает или снимает отметку; одинарный ничего не меняет. Сохрани файл, чтобы цвет остался после закрытия."
+    ],
+    [
+      "Без VBA",
+      "Если макросы запрещены, используй флажки Excel (Insert → Checkbox, если доступно) в E и правило =$E2=TRUE. Либо ставь 1 вручную с тем же правилом. Формат .xlsx достаточен."
+    ]
+  ],
+  "tip": "В отличие от ролика с временной подсветкой активной строки, отметка здесь сохраняется в данных. Сортируй весь диапазон A:E вместе, иначе цвет может отвязаться от договора. При изменении/обновлении исходных данных повторно проверяй строку и снимай старую отметку. Не отключай защиту макросов глобально; сначала проверь код на копии. Макрос рассчитан на настольный Excel Windows, не Excel Online. Исполнение VBA на твоём ноутбуке пока не проверено.",
+  "lab": "В тренажёре нажми кнопку рядом с каждой проверенной строкой. Повторное нажатие снимает её. Это имитация двойного щелчка в Excel; нажимать на остальные ячейки не требуется.",
+  "fields": [
+    {
+      "key": "r1",
+      "label": "Д-101 · отметка",
+      "type": "select",
+      "value": "Нет",
+      "options": [
+        "Нет",
+        "Да"
+      ]
+    },
+    {
+      "key": "r2",
+      "label": "Д-102 · отметка",
+      "type": "select",
+      "value": "Нет",
+      "options": [
+        "Нет",
+        "Да"
+      ]
+    },
+    {
+      "key": "r3",
+      "label": "Д-103 · отметка",
+      "type": "select",
+      "value": "Нет",
+      "options": [
+        "Нет",
+        "Да"
+      ]
+    }
+  ],
+  "table": {
+    "headers": [
+      "A · Договор",
+      "B · Потребитель",
+      "C · Район",
+      "D · Объём, м³",
+      "E · Проверено"
+    ],
+    "rows": [
+      [
+        "Д-101",
+        "Теплица",
+        "1",
+        3200
+      ],
+      [
+        "Д-102",
+        "Котельная",
+        "1",
+        9700
+      ],
+      [
+        "Д-103",
+        "Пекарня",
+        "2",
+        6000
+      ]
+    ],
+    "numeric": [
+      3
+    ]
+  },
+  "practice": "Отметь Д-101 и Д-103. Переключись на Д-102 и отметь его; затем повторно нажми на Д-103. Какие строки остались зелёными?",
+  "answer": "Д-101 и Д-102 отмечены, Д-103 снова не отмечен. Проверено 2 из 3 строк.",
+  "source": [
+    [
+      "Ролик: временная подсветка активной строки",
+      "https://www.instagram.com/reel/Dfm0XZBNsdh/"
+    ],
+    [
+      "Microsoft: Worksheet.BeforeDoubleClick",
+      "https://learn.microsoft.com/office/vba/api/Excel.Worksheet.BeforeDoubleClick"
+    ],
+    [
+      "Microsoft: условное форматирование",
+      "https://support.microsoft.com/en-us/excel/use-conditional-formatting-to-highlight-information-in-excel"
+    ]
+  ]
 }
 ];
 if(typeof module!=="undefined") module.exports={CASES};
