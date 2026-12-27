@@ -3,6 +3,13 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="consolidate"){
+    const months=v.months==="Январь + Февраль + Март"?["Январь","Февраль","Март"]:["Январь","Февраль"];
+    const selected=rows.filter(r=>months.includes(r[0])),districts=[...new Set(selected.map(r=>r[1]))].sort();
+    const total=selected.reduce((sum,r)=>sum+r[2],0);
+    const valueFor=(district,month)=>{const a=selected.filter(r=>r[1]===district&&r[0]===month);return a.length?a.reduce((s,r)=>s+r[2],0):"—"};
+    return {value:fmt(total)+" м³",description:months.length+" диапазона • "+districts.length+" района. Итог по выбранным данным.",consolidateSources:months.map(m=>({headers:["Район",m+", м³"],rows:selected.filter(r=>r[0]===m).map(r=>[r[1],r[2]]),numeric:[1]})),consolidateResult:{headers:["Район",...months],rows:districts.map(d=>[d,...months.map(m=>valueFor(d,m))]),numeric:months.map((_,i)=>i+1)}}
+  }
   if(c.id==="textsplit"){
     const split=s=>String(s??"").split(",").filter(x=>x!=="").map(x=>x.replace(/^ +| +$/g,"").replace(/ +/g," "));
     const ids=split(v.codes),nums=split(v.volumes);
