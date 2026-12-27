@@ -3,6 +3,8 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="xlookup"){const index=rows.findIndex(r=>String(r[1]).toLowerCase()===String(v.contract??"").toLowerCase());return index<0?{value:"Нет в реестре",description:"Точного совпадения нет.",hits:[]}:{value:rows[index][0],description:"Найден договор в B"+(index+2)+", результат из A"+(index+2)+".",hits:[index]}}
+  if(c.id==="powerquerycolumns"){const fresh=v.stage==="После обновления"?[...rows,["Д-104","Мельница","2","Январь",1200,"Подписан"]]:rows;const cols=v.columns==="Все столбцы"?[0,1,2,3,4,5]:[0,2,4];const total=fresh.reduce((s,r)=>s+r[4],0);return {value:fmt(total)+" м³",description:fresh.length+" строк, "+cols.length+" столбца(ов).",pqSource:{...c.table,rows:fresh},pqResult:{headers:cols.map(i=>c.table.headers[i]),rows:fresh.map(r=>cols.map(i=>r[i])),numeric:[cols.indexOf(4)]}}}
   if(c.id==="lookup"){return hits.length?{value:fmt(rows[hits[0]][1])+" м³",description:"Первое точное совпадение.",hits:[hits[0]]}:{value:"#N/A",description:"Такого ИНН в таблице нет.",hits:[]}}
   if(c.id==="sumif"){return {value:fmt(hits.reduce((s,i)=>s+rows[i][2],0))+" м³",description:hits.length?"Сумма по "+hits.length+" совпадениям.":"Совпадений нет; SUMIF возвращает 0.",hits}}
   if(c.id==="sumifs"){const selected=rows.map((r,i)=>r[0]===v.zone&&r[1]===v.month?i:-1).filter(i=>i>=0);return {value:fmt(selected.reduce((sum,i)=>sum+rows[i][2],0))+" м³",description:selected.length?"Совпало по обоим условиям: "+selected.length+" строк(и).":"Совпадений нет; 0 означает отсутствие подходящих строк.",hits:selected}}
