@@ -1,5 +1,5 @@
 // Regenerate VERSION whenever a deployed app asset changes.
-const VERSION = "e00204ac709932a8";
+const VERSION = "ac997791b179e60b";
 const BASE=new URL("./",self.location.href);
 const PREFIX="excel-praktikum:"+BASE.pathname+":";
 const CACHE=PREFIX+VERSION;
