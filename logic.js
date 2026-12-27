@@ -3,6 +3,13 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="textsplit"){
+    const split=s=>String(s??"").split(",").filter(x=>x!=="").map(x=>x.replace(/^ +| +$/g,"").replace(/ +/g," "));
+    const ids=split(v.codes),nums=split(v.volumes);
+    const valid=nums.length>0&&nums.every(x=>/^-?\d+$/.test(x)&&Number.isSafeInteger(Number(x)));
+    const total=valid?nums.reduce((s,n)=>s+Number(n),0):NaN;
+    return {value:valid&&Number.isSafeInteger(total)?fmt(total)+" м³":"Проверь список объёмов",description:ids.length+" элемент(а/ов) в списке номеров. "+(valid&&Number.isSafeInteger(total)?"Сумма целых объёмов.":"В демонстрации допустимы только целые числа."),splitTable:{headers:["Номер договора (текст)"],rows:ids.map(x=>[x])}};
+  }
   if(c.id==="sheetmenu"){
     const views={
       "Главная":{headers:["Раздел","Назначение"],rows:[["Баланс","Поставка и учтённый объём"],["Телеметрия","Суточные показания"],["Договоры","Статусы регистрации"]]},
