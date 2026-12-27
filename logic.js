@@ -3,6 +3,17 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="deadlinecalendar"){
+    const year=Number(v.year),month=Number(v.month),valid=Number.isInteger(year)&&year>=1901&&year<=9998&&Number.isInteger(month)&&month>=1&&month<=12;
+    if(!valid)return {value:"Проверь год и месяц",description:"Год — целое число от 1901 до 9998, месяц — 1–12.",calendar:null};
+    const iso=d=>d.toISOString().slice(0,10),prefix=String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0");
+    const active=rows.filter(r=>r[0].startsWith(prefix+"-")&&r[3]!==""),counts=new Map();
+    for(const r of active)counts.set(r[0],(counts.get(r[0])||0)+1);
+    const first=new Date(Date.UTC(year,month-1,1)),start=new Date(first);
+    start.setUTCDate(start.getUTCDate()-(first.getUTCDay()+6)%7);
+    const dates=Array.from({length:42},(_,i)=>{const d=new Date(start);d.setUTCDate(d.getUTCDate()+i);const date=iso(d),inMonth=d.getUTCMonth()===month-1&&d.getUTCFullYear()===year;return {date,day:d.getUTCDate(),inMonth,count:inMonth?(counts.get(date)||0):0}});
+    return {value:active.length+" "+(active.length%100>=11&&active.length%100<=14?"задач":active.length%10===1?"задача":active.length%10>=2&&active.length%10<=4?"задачи":"задач"),description:"Отмеченных дней: "+counts.size+". Полные даты не смешивают месяцы.",calendar:{dates,month,year,table:{headers:c.table.headers,rows:active.map(r=>[r[0].split("-").reverse().join("."),...r.slice(1)])}}}
+  }
   if(c.id==="consolidate"){
     const months=v.months==="Январь + Февраль + Март"?["Январь","Февраль","Март"]:["Январь","Февраль"];
     const selected=rows.filter(r=>months.includes(r[0])),districts=[...new Set(selected.map(r=>r[1]))].sort();
