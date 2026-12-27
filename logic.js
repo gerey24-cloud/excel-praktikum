@@ -3,6 +3,16 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="sheetmenu"){
+    const views={
+      "Главная":{headers:["Раздел","Назначение"],rows:[["Баланс","Поставка и учтённый объём"],["Телеметрия","Суточные показания"],["Договоры","Статусы регистрации"]]},
+      "Баланс":{headers:["Зона","Поставка, м³","Учтено, м³"],rows:[["1",50000,43000],["2",40000,37000]],numeric:[1,2]},
+      "Телеметрия":{headers:["Узел","Дата","Объём, м³"],rows:[["УУГ-01","01.12",3200],["УУГ-02","01.12",9700]],numeric:[2]},
+      "Договоры":{headers:["Договор","Статус"],rows:[["Д-101","Подписан"],["Д-102","На доработке"]]}
+    };
+    const sheet=Object.hasOwn(views,v.sheet)?v.sheet:"Главная";
+    return {value:sheet+"!A1",description:"Открыт лист «"+sheet+"». Нажми «Главная», чтобы вернуться к меню.",menuTable:views[sheet]};
+  }
   if(c.id==="reviewrows"){const marked=rows.map((r,i)=>v["r"+(i+1)]==="Да"?i:-1).filter(i=>i>=0);return {value:marked.length+" из "+rows.length,description:"Отмечено проверенных строк: "+marked.length+". Исходные данные не изменены.",hits:marked,reviewTable:{...c.table,rows:rows.map((r,i)=>[...r,marked.includes(i)?"Да":""])}}}
   if(c.id==="xlookup"){const index=rows.findIndex(r=>String(r[1]).toLowerCase()===String(v.contract??"").toLowerCase());return index<0?{value:"Нет в реестре",description:"Точного совпадения нет.",hits:[]}:{value:rows[index][0],description:"Найден договор в B"+(index+2)+", результат из A"+(index+2)+".",hits:[index]}}
   if(c.id==="powerquerycolumns"){const fresh=v.stage==="После обновления"?[...rows,["Д-104","Мельница","2","Январь",1200,"Подписан"]]:rows;const cols=v.columns==="Все столбцы"?[0,1,2,3,4,5]:[0,2,4];const total=fresh.reduce((s,r)=>s+r[4],0);return {value:fmt(total)+" м³",description:fresh.length+" строк, "+cols.length+" столбца(ов).",pqSource:{...c.table,rows:fresh},pqResult:{headers:cols.map(i=>c.table.headers[i]),rows:fresh.map(r=>cols.map(i=>r[i])),numeric:[cols.indexOf(4)]}}}
