@@ -3,6 +3,12 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="trimlookup"){
+    const raw=String(v.raw??""),clean=raw.replace(/^ +| +$/g,"").replace(/ +/g," "),show=x=>"["+x.replace(/ /g,"·").replace(/\u00a0/g,"⍽")+"]";
+    const find=x=>rows.findIndex(r=>r[0].toLowerCase()===x.toLowerCase()),before=find(raw),after=find(clean);
+    const volume=i=>i<0?"#N/A":fmt(rows[i][1])+" м³";
+    return {value:volume(after),description:"До очистки: "+volume(before)+". После очистки: "+volume(after)+".",hits:after<0?[]:[after],trimTable:{headers:["Этап","Текст","Поиск"],rows:[["A2 — исходный",show(raw),volume(before)],["B2 — TRIM",show(clean),volume(after)]]}};
+  }
   if(c.id==="deadlinecalendar"){
     const year=Number(v.year),month=Number(v.month),valid=Number.isInteger(year)&&year>=1901&&year<=9998&&Number.isInteger(month)&&month>=1&&month<=12;
     if(!valid)return {value:"Проверь год и месяц",description:"Год — целое число от 1901 до 9998, месяц — 1–12.",calendar:null};
