@@ -3,6 +3,12 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="countblanktelemetry"){
+    const values=rows.map((r,i)=>v["day"+i]??""),missing=values.map((x,i)=>x===""?i:-1).filter(i=>i>=0),zeros=values.filter(x=>x!==""&&Number(x)===0).length;
+    const valid=values.every(x=>x===""||Number.isFinite(Number(x)));
+    if(!valid)return {value:"Проверь данные",description:"В тренажёре допустимо число или пустая ячейка.",blankTable:{headers:[...c.table.headers,"Статус"],rows:[]},hits:[]};
+    return {value:String(missing.length),description:"Пропусков: "+missing.length+" из "+rows.length+". Записано нулей: "+zeros+".",hits:missing,blankTable:{headers:[...c.table.headers,"Статус"],rows:rows.map((r,i)=>[r[0],values[i]===""?"—":Number(values[i]),values[i]===""?"Нет данных":Number(values[i])===0?"Записан 0":"Есть значение"]),numeric:[1]}};
+  }
   if(c.id==="trimlookup"){
     const raw=String(v.raw??""),clean=raw.replace(/^ +| +$/g,"").replace(/ +/g," "),show=x=>"["+x.replace(/ /g,"·").replace(/\u00a0/g,"⍽")+"]";
     const find=x=>rows.findIndex(r=>r[0].toLowerCase()===x.toLowerCase()),before=find(raw),after=find(clean);
