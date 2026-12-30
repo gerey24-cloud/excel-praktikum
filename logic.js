@@ -3,6 +3,14 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="flattelemetry"){
+    const raw=rows.map((r,i)=>String(v["day"+i]??""));
+    const nums=raw.map(x=>/^[+-]?\d+(?:[.,]\d+)?$/.test(x.trim())&&Number.isFinite(Number(x.trim().replace(",",".")))?Number(x.trim().replace(",",".")):null);
+    const valid=nums.filter(x=>x!==null),complete=valid.length===rows.length;
+    const min=complete?Math.min(...valid):null,max=complete?Math.max(...valid):null,diff=complete?max-min:null;
+    const status=!complete?(raw.every(x=>x==="")?"Нет данных.":"Неполный ряд или нечисловое значение."):min===max?(max===0?"Все нули — проверить режим.":"Повтор — сверить источник."):"Объём менялся; это не подтверждает исправность.";
+    return {value:complete?(min===max?"0 м³":!Number.isFinite(diff)?"Размах вне диапазона":fmt(diff)==="0"?"< 0,000001 м³":fmt(diff)+" м³"):"Проверь данные",description:"Числовых значений: "+valid.length+" из "+rows.length+". "+(complete?"MAX = "+fmt(max)+", MIN = "+fmt(min)+". ":"")+status,flatTable:{headers:[...c.table.headers,"Статус"],rows:rows.map((r,i)=>[r[0],raw[i]===""?"—":nums[i]===null?raw[i]:nums[i],raw[i]===""?"Нет данных":nums[i]===null?"Не число":"Число"]),numeric:[1]}};
+  }
   if(c.id==="countblanktelemetry"){
     const values=rows.map((r,i)=>v["day"+i]??""),missing=values.map((x,i)=>x===""?i:-1).filter(i=>i>=0),zeros=values.filter(x=>x!==""&&Number(x)===0).length;
     const valid=values.every(x=>x===""||Number.isFinite(Number(x)));
