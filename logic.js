@@ -3,6 +3,13 @@ function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filt
 function calculate(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
+  if(c.id==="flashfilldocs"){
+    const data=rows.map(r=>[...r]);
+    if(v.mode==="Есть строка без номера")data[2]=["Счёт от 03.12.2026",""];
+    if(v.mode==="Два номера в строке")data[2]=["Счёт №00431 / №00432 от 03.12.2026",""];
+    const out=data.map(([s])=>{const m=[...s.matchAll(/№(\d+)/g)];return [s,m.length===1?m[0][1]:m.length===0?"Проверить: нет №":"Проверить: два номера"]});
+    return {value:out.filter(r=>r[1].startsWith("Проверить")).length+" строк на проверку",description:"Демонстрация правила после №. Сверь номера, особенно ведущие нули и исключения.",hits:out.map((r,i)=>r[1].startsWith("Проверить")?i:-1).filter(i=>i>=0),flashTable:{headers:["A · Документ","B · Предложенный номер"],rows:out}};
+  }
   if(c.id==="flattelemetry"){
     const raw=rows.map((r,i)=>String(v["day"+i]??""));
     const nums=raw.map(x=>/^[+-]?\d+(?:[.,]\d+)?$/.test(x.trim())&&Number.isFinite(Number(x.trim().replace(",",".")))?Number(x.trim().replace(",",".")):null);
