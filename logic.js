@@ -254,3 +254,16 @@ function calculate(c,v){
 function matches(c,query="",filter="all",favorites=[]){const text=[c.title,c.short,c.fn,c.group,c.keywords,c.summary].join(" ").toLowerCase().replace(/ё/g,"е");return (filter==="all"||filter===c.group||filter==="Избранное"&&favorites.includes(c.id))&&query.toLowerCase().replace(/ё/g,"е").trim().split(/\s+/).every(word=>text.includes(word))}
 if(typeof module!=="undefined")module.exports={calculate,matches};
 
+
+// Lesson 34: preview only; VBA runs in desktop Excel.
+const previousCalculateForEmptyRows = calculate;
+calculate = function(c,v) {
+  if(c.id !== 'removeblankrows') return previousCalculateForEmptyRows(c,v);
+  const data = [[2,'Д-101',3200],[3,'',''],[4,'Д-102',0],[5,'','']];
+  if(v.mode === 'Ноль вместо пустоты') data[1][2] = 0;
+  if(v.mode === 'Формула вместо пустоты') data[1][2] = '="" (формула)';
+  c.table.rows = data;
+  const hits = data.map((r,i) => r.slice(1).every(x=>x==='') ? i : -1).filter(i=>i>=0);
+  return {value: hits.length+' к удалению', description:'Останется строк данных: '+(data.length-hits.length)+'. Ноль и формула остаются.', hits, copyFormulas:[{label:'Код VBA',formula:c.formula}]};
+};
+if(typeof module!=='undefined') module.exports={calculate,matches};
