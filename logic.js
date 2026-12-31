@@ -1,6 +1,6 @@
 const fmt=n=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:6}).format(n);
 function splitNumbers(s){return String(s).split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean)}
-function calculate(c,v){
+function calculateLesson(c,v){
   const rows=c.table?.rows||[];
   const hits=rows.map((r,i)=>r[0]===v.key?i:-1).filter(i=>i>=0);
   if(c.id==="flashfilldocs"){
@@ -243,6 +243,13 @@ function calculate(c,v){
     return {value:fmt(total)+" м³",description:"Файлов в папке: "+files.length+". Строк в результате: "+data.length+(blanks?". Пустые строки удалены: 2.":".")+" Следующий месяц: положи файл в папку и нажми «Обновить всё».",folderFiles:{headers:["Файл в папке","Строк данных"],rows:files,numeric:[1]},folderSource:{headers:c.table.headers,rows:source,numeric:[3]},folderResult:{headers:c.table.headers,rows:data,numeric:[3]}};
   }
   return {value:"",description:""}
+}
+function calculate(c,v){
+  const r=calculateLesson(c,v);
+  if(c.id==="xlookupiferror")r.copyFormulas=[{label:"",formula:r.xlCompare.rows[1][0]}];
+  if(c.id==="cleanexport")r.copyFormulas=[{label:"",formula:r.cleanFormula}];
+  if(c.id==="deadlinestatus")r.copyFormulas=r.deadlineFormulas.rows.map(([label,formula],i)=>({label,cell:v.kind==="Поверка прибора"&&i===0?"D2":"E2",formula}));
+  return r;
 }
 function matches(c,query="",filter="all",favorites=[]){const text=[c.title,c.short,c.fn,c.group,c.keywords,c.summary].join(" ").toLowerCase().replace(/ё/g,"е");return (filter==="all"||filter===c.group||filter==="Избранное"&&favorites.includes(c.id))&&query.toLowerCase().replace(/ё/g,"е").trim().split(/\s+/).every(word=>text.includes(word))}
 if(typeof module!=="undefined")module.exports={calculate,matches};
