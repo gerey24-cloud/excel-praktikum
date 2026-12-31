@@ -3120,3 +3120,21 @@ const CASES=[
 ];
 if(typeof module!=="undefined") module.exports={CASES};
 
+
+// Supplement to the reference book: not a new daily lesson.
+CASES.push({
+ id:'removeblankrows', addedDate:'2026-12-31',
+ title:'Удалить пустые строки макросом', short:'Удаление пустых строк', fn:'VBA · CountA', group:'Реестры',
+ keywords:'макрос VBA пустые строки удалить реестр договоров Alt F11',
+ summary:'В выгрузке между договорами есть полностью пустые строки. Если достаточно скрыть их, сначала используй фильтр.',
+ formulaHeading:'Код VBA для выбранных строк',
+ formula:['Sub RemoveEmptyRows()','    Dim ws As Worksheet, r As Long, firstRow As Long, lastRow As Long','    If TypeName(Selection) <> "Range" Then Exit Sub','    If Selection.Areas.Count <> 1 Then Exit Sub','    Set ws = Selection.Worksheet','    firstRow = Application.Max(2, Selection.Row)','    lastRow = Selection.Row + Selection.Rows.Count - 1','    If MsgBox("Удалить полностью пустые строки?", vbYesNo + vbExclamation + vbDefaultButton2) <> vbYes Then Exit Sub','    For r = lastRow To firstRow Step -1','        If Application.CountA(ws.Rows(r)) = 0 Then ws.Rows(r).Delete','    Next r','End Sub'].join('\n'),
+ args:[['Alt+F11 → Insert → Module','Вставь код в модуль на копии книги.'],['Выделение','Выдели строки данных на одном листе, не весь столбец. Строка 1 пропускается.'],['CountA','Проверяет всю строку листа. Ноль и формула с пустым результатом считаются содержимым.'],['Step -1','Удаляем снизу вверх, чтобы не пропустить соседние строки.'],['F5 / .xlsm','Запусти макрос и подтверди удаление. Для хранения кода сохрани книгу как .xlsm.']],
+ tip:'Работай на копии: Ctrl+Z после VBA обычно не помогает. Удаляются целые строки листа. Код не проверялся в настольном Excel.',
+ lab:'Выбери вариант данных. Тренажёр показывает, какие строки удалил бы макрос; сам VBA в браузере не запускается.',
+ fields:[{key:'mode',label:'Состояние реестра',type:'select',value:'Две пустые строки',options:['Две пустые строки','Ноль вместо пустоты','Формула вместо пустоты']}],
+ table:{headers:['Строка','Договор','Объём, м³'],rows:[[2,'Д-101',3200],[3,'',''],[4,'Д-102',0],[5,'','']],numeric:[2]},
+ practice:'Почему строка с объёмом 0 остаётся? Что будет, если в пустой строке есть формула =""?',
+ answer:'Ноль и формула считаются содержимым ячейки. CountA их учитывает, поэтому строка остаётся.',
+ source:[['Microsoft: COUNTA','https://support.microsoft.com/en-us/excel/functions/counta-function']]
+});
