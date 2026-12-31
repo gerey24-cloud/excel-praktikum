@@ -25,7 +25,14 @@ q("#favorite").addEventListener("click",()=>{state.favorites=state.favorites.inc
 q("#done").addEventListener("click",()=>{state.done=state.done.includes(c.id)?state.done.filter(x=>x!==c.id):[...state.done,c.id];save();drawList();q("#done").textContent=state.done.includes(c.id)?"✓ Освоено":"Отметить как освоенное"});
 function currentCopyFormulas(){const values={};document.querySelectorAll("[data-key]").forEach(el=>values[el.dataset.key]=el.value);const r=calculate(c,values);return Array.isArray(r.copyFormulas)&&r.copyFormulas.length?r.copyFormulas:[{label:"",formula:c.formula}]}
 let renderedCopyKey=null;
+let copyRevision=0;
 function renderCopyFormulas(r){
+ copyRevision++;
+ const formulas=Array.isArray(r.copyFormulas)&&r.copyFormulas.length?r.copyFormulas:[];
+ q("#formula-area").querySelectorAll("#copy,[data-copy]").forEach((b,i)=>{
+  const f=formulas[i];
+  b.textContent=formulas.length>1&&f?"Копировать "+(f.cell||f.label):"Копировать";
+ });
  if(!Array.isArray(r.copyFormulas)||!r.copyFormulas.length)return;
  const key=JSON.stringify(r.copyFormulas);
  if(key===renderedCopyKey)return;
@@ -38,8 +45,9 @@ q("#formula-area").addEventListener("click",async e=>{
  if(!button)return;
  const i=Number(button.dataset.copy||0),formulas=currentCopyFormulas(),f=formulas[i];
  if(!f)return;
- try{await navigator.clipboard.writeText(f.formula);button.textContent="Скопировано"}
- catch(err){const target=q("#formula-area").querySelector('[data-formula-text="'+i+'"]')||q("#formula-text");const sel=window.getSelection(),range=document.createRange();range.selectNodeContents(target);sel.removeAllRanges();sel.addRange(range);button.textContent="Выделено";}
+ const revision=copyRevision;
+ try{await navigator.clipboard.writeText(f.formula);if(revision===copyRevision)button.textContent="Скопировано"}
+ catch(err){if(revision!==copyRevision)return;const target=q("#formula-area").querySelector('[data-formula-text="'+i+'"]')||q("#formula-text");const sel=window.getSelection(),range=document.createRange();range.selectNodeContents(target);sel.removeAllRanges();sel.addRange(range);button.textContent="Выделено";}
 });
 update()}
 function choose(id){state.active=id;drawList();drawDetail();if(innerWidth<611)q("#detail").scrollIntoView({behavior:"smooth",block:"start"})}
