@@ -120,6 +120,118 @@ function calculate(c,v){
     return {value:selected.length+" из "+rows.length,description:selected.length?"Найдено строк: "+selected.length+".":"Нет совпадений",hits:selected,searchTable:{...c.table,rows:selected.map(i=>rows[i])}};
   }
   if(c.id==="concat"){return{value:String(v.number)+" — "+String(v.name),description:"Текст из двух ячеек с разделителем."}}
+
+  if(c.id==="xlookupiferror"){
+    const inserted=v.layout==="Вставлен столбец «Район»";
+    const view=rows.map(r=>inserted?[r[0],"Район "+(Number(String(r[0]).slice(-1))%2+1),r[1],r[2]]:[...r]);
+    const headers=inserted?["D · Код объекта","E · Район","F · Узел УИРГ","G · Объём УИРГ, м³"]:c.table.headers;
+    const code=String(v.code??"").trim(),index=rows.findIndex(r=>r[0]===code),found=index>=0;
+    const vlookup=found?view[index][1]:"#N/A";
+    const xl=found?rows[index][1]:"#N/A",result=found?xl:"Нет в УИРГ";
+    const cell=n=>String.fromCharCode(69+(inserted?1:0))+(n+2);
+    const compare={headers:["Формула","Результат","Что вернула"],rows:[
+      ["=VLOOKUP(A2;$D$2:$"+(inserted?"G":"F")+"$6;2;0)",typeof vlookup==="number"?fmt(vlookup):vlookup,found?(inserted?"Столбец E «Район» — неверный результат":"Столбец E «Узел УИРГ»"):"Ошибка #N/A"],
+      ["=IFERROR(XLOOKUP(A2;$D$2:$D$6;$"+(inserted?"F":"E")+"$2:$"+(inserted?"F":"E")+"$6);\"Нет в УИРГ\")",result,found?"Столбец "+(inserted?"F":"E")+" «Узел УИРГ» ("+cell(index)+")":"IFERROR заменил #N/A"]
+    ]};
+    const same=found&&vlookup===xl;
+    return {value:result,description:found?(same?"Обе формулы вернули «"+xl+"».":"После вставки столбца ВПР вернул «"+vlookup+"», а ПРОСМОТРX — «"+xl+"»."):"Кода "+code+" нет в выгрузке: ВПР вернёт #N/A, формула с IFERROR — «Нет в УИРГ».",hits:found?[index]:[],xlTable:{headers,rows:view,numeric:[inserted?3:2]},xlCompare:compare};
+  }
+  if(c.id==="cleanexport"){
+    const samples={
+      "Чистое значение":"Объект А",
+      "Пробелы по краям":"  Объект А  ",
+      "Неразрывный пробел внутри":"Объект\u00a0А",
+      "Двойной пробел внутри":"Объект  А",
+      "Число текстом с пробелом":"1 200",
+      "Другой объект":"Объект Г"
+    };
+    const raw=Object.hasOwn(samples,v.dirty)?samples[v.dirty]:samples["Чистое значение"];
+    const trimOnly=raw.replace(/^ +| +$/g,"").replace(/ +/g," ");
+    const isNumber=/^[\d\s\u00a0]+$/.test(raw);
+    const cleaned=isNumber?raw.replace(/[\s\u00a0]/g,""):trimOnly.replace(/\u00a0/g," ").replace(/^ +| +$/g,"").replace(/ +/g," ");
+    const show=x=>"["+x.replace(/ /g,"·").replace(/\u00a0/g,"⍽")+"]";
+    const codes=x=>[...x].map(ch=>ch===" "?"32":ch==="\u00a0"?"160":null).filter(Boolean).join(", ")||"нет пробелов";
+    const find=x=>rows.findIndex(r=>String(r[0]).toLowerCase()===String(x).toLowerCase());
+    const before=find(raw),after=find(cleaned);
+    const vol=i=>i<0?"#N/A":fmt(rows[i][1])+" м³";
+    const cleanTable={headers:["Этап","Значение","Коды пробелов","Поиск в справочнике"],rows:[
+      ["A2 — из выгрузки",show(raw),codes(raw),vol(before)],
+      ["Только TRIM",show(trimOnly),codes(trimOnly),vol(find(trimOnly))],
+      [isNumber?"VALUE после удаления пробелов":"SUBSTITUTE + TRIM",show(cleaned)+(isNumber?" → число "+cleaned:""),codes(cleaned),vol(after)]
+    ]};
+    return {value:cleaned,description:"До очистки: "+vol(before)+". После очистки: "+vol(after)+". "+(after<0?"Совпадения нет и после очистки — такого значения нет в справочнике.":before<0?"Теперь совпадение найдено.":"Значение совпадало и до очистки."),hits:after<0?[]:[after],cleanTable};
+  }
+  if(c.id==="telemetryanomalies"){
+    const series={
+      "Нормальный ряд":[118,125,121,130,119,127,123,122],
+      "Нули":[118,0,121,0,119,127,123,122],
+      "Плоский ряд":[120,120,120,120,120,120,120,120],
+      "Выброс":[118,125,121,410,119,127,123,122],
+      "Пропуски":[118,"",121,130,"",127,123,122]
+    };
+    const name=Object.hasOwn(series,v.scenario)?v.scenario:"Нормальный ряд",vals=series[name];
+    const nums=vals.filter(x=>x!==""),sorted=[...nums].sort((a,b)=>a-b),n=sorted.length;
+    const median=n?(n%2?sorted[(n-1)/2]:(sorted[n/2-1]+sorted[n/2])/2):null;
+    const zeros=vals.filter(x=>x!==""&&x===0).length,blanks=vals.filter(x=>x==="").length;
+    const complete=nums.length===vals.length;
+    const flat=complete&&n>0&&Math.max(...nums)===Math.min(...nums);
+    const limit=median===null?null:2*median;
+    const spikes=vals.map((x,i)=>x!==""&&limit!==null&&x>limit?i:-1).filter(i=>i>=0);
+    const flags=[];
+    if(blanks)flags.push("пропуски: "+blanks);
+    if(zeros)flags.push("нули: "+zeros);
+    if(flat)flags.push(Math.max(...nums)===0?"все нули":"расчётное, без динамики");
+    if(spikes.length)flags.push("выбросы: "+spikes.length);
+    const value=flat&&!zeros?"Расчётное, без динамики":flags.length?"Проверить":"Без явных аномалий";
+    const status=i=>{const x=vals[i];if(x==="")return "Пропуск";if(x===0)return "Ноль";if(spikes.includes(i))return "Выброс";if(flat)return "Одинаковое значение";return "—";};
+    return {value,description:name+". Нули (COUNTIF): "+zeros+". Пропуски (COUNTBLANK): "+blanks+". "+(complete?"MAX = "+fmt(Math.max(...nums))+", MIN = "+fmt(Math.min(...nums))+(flat?": все значения одинаковы.":"."):"Ряд неполный, плоский ряд не проверяется.")+" Медиана: "+(median===null?"—":fmt(median))+" м³, порог 2 × медиана: "+(limit===null?"—":fmt(limit))+" м³. Выбросов: "+spikes.length+".",
+      hits:[...new Set([...vals.map((x,i)=>x===""||x===0?i:-1).filter(i=>i>=0),...spikes])],
+      anomalyTable:{headers:["A · Дата","B · Объём, м³","Проверка"],rows:rows.map((r,i)=>[r[0],vals[i]===""?"—":vals[i],status(i)]),numeric:[1]}};
+  }
+  if(c.id==="deadlinestatus"){
+    const s=String(v.date??"");
+    const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if(!m)return {value:"Укажи дату",description:"Выбери дату в поле.",deadlineTable:{headers:["Показатель","Значение"],rows:[]}};
+    const y=+m[1],mo=+m[2],d=+m[3];
+    const check=new Date(y,mo-1,d);
+    if(check.getFullYear()!==y||check.getMonth()!==mo-1||check.getDate()!==d)return {value:"Укажи дату",description:"Такой даты нет.",deadlineTable:{headers:["Показатель","Значение"],rows:[]}};
+    const dim=(yy,mm)=>new Date(yy,mm,0).getDate();
+    const addMonths=(yy,mm,dd,k)=>{const t=yy*12+(mm-1)+k,ny=Math.floor(t/12),nm=t%12+1;return [ny,nm,Math.min(dd,dim(ny,nm))]};
+    const meter=v.kind==="Поверка прибора",months=Number(v.interval)||0;
+    const [dy,dm,dd]=meter?addMonths(y,mo,d,months):[y,mo,d];
+    const now=new Date(),today=[now.getFullYear(),now.getMonth()+1,now.getDate()];
+    const serial=(yy,mm,dd)=>Math.round(Date.UTC(yy,mm-1,dd)/86400000);
+    const left=serial(dy,dm,dd)-serial(...today);
+    const status=left<0?"Просрочено":left<30?"< 30 дней":left<90?"< 90 дней":"В норме";
+    const f=(yy,mm,dd)=>String(dd).padStart(2,"0")+"."+String(mm).padStart(2,"0")+"."+yy;
+    const eom=f(dy,dm,dim(dy,dm));
+    const rowsOut=[["Сегодня (TODAY)",f(...today)]];
+    if(meter)rowsOut.push(["Последняя поверка",f(y,mo,d)],["Интервал, месяцев",String(months)],["Следующая поверка (EDATE)",f(dy,dm,dd)]);
+    else rowsOut.push(["Окончание договора",f(dy,dm,dd)]);
+    rowsOut.push(["Конец месяца срока (EOMONTH)",eom],["Дней до срока",String(left)],["Статус",status]);
+    return {value:status,description:(meter?"Следующая поверка "+f(dy,dm,dd)+". ":"Окончание договора "+f(dy,dm,dd)+". ")+(left<0?"Срок прошёл "+(-left)+" дн. назад.":"Осталось дней: "+left+".")+" Расчёт на "+f(...today)+".",deadlineTable:{headers:["Показатель","Значение"],rows:rowsOut}};
+  }
+  if(c.id==="memolists"){
+    const t=Number(String(v.threshold??"").replace(",","."));
+    if(String(v.threshold??"").trim()===""||!Number.isFinite(t))return {value:"Укажи порог",description:"Порог должен быть числом.",memoFiltered:{headers:c.table.headers,rows:[]},memoUnique:[],memoJoin:"",hits:[]};
+    const hits=rows.map((r,i)=>r[2]>t?i:-1).filter(i=>i>=0);
+    const uniq=[...new Set(rows.map(r=>r[1]))];
+    const contracts=rows.filter(r=>r[1]===v.party&&r[3]!=="").map(r=>r[3]);
+    const joined=contracts.join(", ");
+    return {value:hits.length?hits.length+" "+(hits.length%100>=11&&hits.length%100<=14?"узлов":hits.length%10===1?"узел":hits.length%10>=2&&hits.length%10<=4?"узла":"узлов"):"Нет узлов выше порога",description:(hits.length?"Небаланс выше "+fmt(t)+" м³: "+hits.map(i=>rows[i][0]).join(", ")+".":"Ни один узел не превышает "+fmt(t)+" м³.")+" Контрагентов без повторов: "+uniq.length+". Договоры «"+v.party+"»: "+(joined||"—")+".",hits,memoFiltered:{headers:c.table.headers,rows:hits.map(i=>rows[i]),numeric:[2]},memoUnique:uniq,memoJoin:joined,memoParty:v.party};
+  }
+  if(c.id==="powerqueryfolder"){
+    const jan=rows.map(r=>[...r]);
+    const feb=[["Зона_1_февраль.xlsx","1","Д-101",3600],["Зона_1_февраль.xlsx","1","Д-102",4900]];
+    const blanks=v.stage==="С пустыми строками до очистки";
+    let files=[["Зона_1_январь.xlsx",2],["Зона_2_январь.xlsx",2]];
+    let data=[...jan];
+    if(v.stage==="Февраль: добавлен 3-й файл"){files=[...files,["Зона_1_февраль.xlsx",2]];data=[...jan,...feb];}
+    const source=blanks?[jan[0],jan[1],["","","",""],jan[2],["","","",""],jan[3]]:data;
+    if(blanks)files=[["Зона_1_январь.xlsx",2],["Зона_2_январь.xlsx",2]];
+    const total=data.reduce((s,r)=>s+r[3],0);
+    return {value:fmt(total)+" м³",description:"Файлов в папке: "+files.length+". Строк в результате: "+data.length+(blanks?". Пустые строки удалены: 2.":".")+" Следующий месяц: положи файл в папку и нажми «Обновить всё».",folderFiles:{headers:["Файл в папке","Строк данных"],rows:files,numeric:[1]},folderSource:{headers:c.table.headers,rows:source,numeric:[3]},folderResult:{headers:c.table.headers,rows:data,numeric:[3]}};
+  }
   return {value:"",description:""}
 }
 function matches(c,query="",filter="all",favorites=[]){const text=[c.title,c.short,c.fn,c.group,c.keywords,c.summary].join(" ").toLowerCase().replace(/ё/g,"е");return (filter==="all"||filter===c.group||filter==="Избранное"&&favorites.includes(c.id))&&query.toLowerCase().replace(/ё/g,"е").trim().split(/\s+/).every(word=>text.includes(word))}
