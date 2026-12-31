@@ -131,10 +131,10 @@ function calculate(c,v){
     const cell=n=>String.fromCharCode(69+(inserted?1:0))+(n+2);
     const compare={headers:["Формула","Результат","Что вернула"],rows:[
       ["=VLOOKUP(A2;$D$2:$"+(inserted?"G":"F")+"$6;2;0)",typeof vlookup==="number"?fmt(vlookup):vlookup,found?(inserted?"Столбец E «Район» — неверный результат":"Столбец E «Узел УИРГ»"):"Ошибка #N/A"],
-      ["=IFERROR(XLOOKUP(A2;$D$2:$D$6;$"+(inserted?"F":"E")+"$2:$"+(inserted?"F":"E")+"$6);\"Нет в УИРГ\")",result,found?"Столбец "+(inserted?"F":"E")+" «Узел УИРГ» ("+cell(index)+")":"IFERROR заменил #N/A"]
+      ["=XLOOKUP(A2;$D$2:$D$6;$"+(inserted?"F":"E")+"$2:$"+(inserted?"F":"E")+"$6;\"Нет в УИРГ\")",result,found?"Столбец "+(inserted?"F":"E")+" «Узел УИРГ» ("+cell(index)+")":"4-й аргумент XLOOKUP: не найдено"]
     ]};
     const same=found&&vlookup===xl;
-    return {value:result,description:found?(same?"Обе формулы вернули «"+xl+"».":"После вставки столбца ВПР вернул «"+vlookup+"», а ПРОСМОТРX — «"+xl+"»."):"Кода "+code+" нет в выгрузке: ВПР вернёт #N/A, формула с IFERROR — «Нет в УИРГ».",hits:found?[index]:[],xlTable:{headers,rows:view,numeric:[inserted?3:2]},xlCompare:compare};
+    return {value:result,description:found?(same?"Обе формулы вернули «"+xl+"».":"После вставки столбца ВПР вернул «"+vlookup+"», а ПРОСМОТРX — «"+xl+"»."):"Кода "+code+" нет в выгрузке: ВПР вернёт #N/A, XLOOKUP через четвёртый аргумент — «Нет в УИРГ».",hits:found?[index]:[],xlTable:{headers,rows:view,numeric:[inserted?3:2]},xlCompare:compare};
   }
   if(c.id==="cleanexport"){
     const samples={
@@ -142,12 +142,15 @@ function calculate(c,v){
       "Пробелы по краям":"  Объект А  ",
       "Неразрывный пробел внутри":"Объект\u00a0А",
       "Двойной пробел внутри":"Объект  А",
-      "Число текстом с пробелом":"1 200",
+      "ИНН с ведущим нулём":"  0500000001  ",
+      "Номер договора с ведущими нулями":"00120 ",
+      "Объём текстом с пробелом":"1 200",
       "Другой объект":"Объект Г"
     };
     const raw=Object.hasOwn(samples,v.dirty)?samples[v.dirty]:samples["Чистое значение"];
     const trimOnly=raw.replace(/^ +| +$/g,"").replace(/ +/g," ");
-    const isNumber=/^[\d\s\u00a0]+$/.test(raw);
+    const isNumber=v.dirty==="Объём текстом с пробелом";
+    const isId=v.dirty==="ИНН с ведущим нулём"||v.dirty==="Номер договора с ведущими нулями";
     const cleaned=isNumber?raw.replace(/[\s\u00a0]/g,""):trimOnly.replace(/\u00a0/g," ").replace(/^ +| +$/g,"").replace(/ +/g," ");
     const show=x=>"["+x.replace(/ /g,"·").replace(/\u00a0/g,"⍽")+"]";
     const codes=x=>[...x].map(ch=>ch===" "?"32":ch==="\u00a0"?"160":null).filter(Boolean).join(", ")||"нет пробелов";
@@ -157,9 +160,9 @@ function calculate(c,v){
     const cleanTable={headers:["Этап","Значение","Коды пробелов","Поиск в справочнике"],rows:[
       ["A2 — из выгрузки",show(raw),codes(raw),vol(before)],
       ["Только TRIM",show(trimOnly),codes(trimOnly),vol(find(trimOnly))],
-      [isNumber?"VALUE после удаления пробелов":"SUBSTITUTE + TRIM",show(cleaned)+(isNumber?" → число "+cleaned:""),codes(cleaned),vol(after)]
+      [isNumber?"VALUE после удаления пробелов":"SUBSTITUTE + TRIM",show(cleaned)+(isNumber?" → число "+cleaned:isId?" → текст":""),codes(cleaned),vol(after)]
     ]};
-    return {value:cleaned,description:"До очистки: "+vol(before)+". После очистки: "+vol(after)+". "+(after<0?"Совпадения нет и после очистки — такого значения нет в справочнике.":before<0?"Теперь совпадение найдено.":"Значение совпадало и до очистки."),hits:after<0?[]:[after],cleanTable};
+    return {value:cleaned,description:"До очистки: "+vol(before)+". После очистки: "+vol(after)+". "+(after<0?"Совпадения нет и после очистки — такого значения нет в справочнике.":before<0?"Теперь совпадение найдено.":"Значение совпадало и до очистки.")+(isId?" Это идентификатор: только очистка текста, ведущие нули сохранены. VALUE здесь не применяется.":isNumber?" Это объём: с помощью VALUE текст преобразован в число.":""),cleanFormula:isNumber?"=VALUE(SUBSTITUTE(SUBSTITUTE(A2;CHAR(160);\"\");\" \";\"\"))":c.formula,hits:after<0?[]:[after],cleanTable};
   }
   if(c.id==="telemetryanomalies"){
     const series={
@@ -167,7 +170,8 @@ function calculate(c,v){
       "Нули":[118,0,121,0,119,127,123,122],
       "Плоский ряд":[120,120,120,120,120,120,120,120],
       "Выброс":[118,125,121,410,119,127,123,122],
-      "Пропуски":[118,"",121,130,"",127,123,122]
+      "Пропуски":[118,"",121,130,"",127,123,122],
+      "Большинство дней — нули":[0,0,45,0,0,60,0,0]
     };
     const name=Object.hasOwn(series,v.scenario)?v.scenario:"Нормальный ряд",vals=series[name];
     const nums=vals.filter(x=>x!==""),sorted=[...nums].sort((a,b)=>a-b),n=sorted.length;
@@ -175,26 +179,32 @@ function calculate(c,v){
     const zeros=vals.filter(x=>x!==""&&x===0).length,blanks=vals.filter(x=>x==="").length;
     const complete=nums.length===vals.length;
     const flat=complete&&n>0&&Math.max(...nums)===Math.min(...nums);
-    const limit=median===null?null:2*median;
+    const applicable=median!==null&&median>0;
+    const limit=applicable?2*median:null;
     const spikes=vals.map((x,i)=>x!==""&&limit!==null&&x>limit?i:-1).filter(i=>i>=0);
     const flags=[];
     if(blanks)flags.push("пропуски: "+blanks);
     if(zeros)flags.push("нули: "+zeros);
     if(flat)flags.push(Math.max(...nums)===0?"все нули":"расчётное, без динамики");
     if(spikes.length)flags.push("выбросы: "+spikes.length);
-    const value=flat&&!zeros?"Расчётное, без динамики":flags.length?"Проверить":"Без явных аномалий";
+    const value=flat&&!zeros?"Ровный ряд — проверь, не расчётное ли начисление":flags.length?"Проверить":"Без явных аномалий";
     const status=i=>{const x=vals[i];if(x==="")return "Пропуск";if(x===0)return "Ноль";if(spikes.includes(i))return "Выброс";if(flat)return "Одинаковое значение";return "—";};
-    return {value,description:name+". Нули (COUNTIF): "+zeros+". Пропуски (COUNTBLANK): "+blanks+". "+(complete?"MAX = "+fmt(Math.max(...nums))+", MIN = "+fmt(Math.min(...nums))+(flat?": все значения одинаковы.":"."):"Ряд неполный, плоский ряд не проверяется.")+" Медиана: "+(median===null?"—":fmt(median))+" м³, порог 2 × медиана: "+(limit===null?"—":fmt(limit))+" м³. Выбросов: "+spikes.length+".",
+    return {value,description:name+". Нули (COUNTIF): "+zeros+". Пропуски (COUNTBLANK): "+blanks+". "+(complete?"MAX = "+fmt(Math.max(...nums))+", MIN = "+fmt(Math.min(...nums))+(flat?": одинаковые значения — повод проверить источник, но не доказательство расчётного начисления.":"."):"Ряд неполный, плоский ряд не проверяется.")+" Медиана: "+(median===null?"—":fmt(median))+" м³. "+(applicable?"Порог 2 × медиана: "+fmt(limit)+" м³. Выбросов: "+spikes.length+".":"Медиана 0 — порог не применим. Выбросы не определялись."),
       hits:[...new Set([...vals.map((x,i)=>x===""||x===0?i:-1).filter(i=>i>=0),...spikes])],
       anomalyTable:{headers:["A · Дата","B · Объём, м³","Проверка"],rows:rows.map((r,i)=>[r[0],vals[i]===""?"—":vals[i],status(i)]),numeric:[1]}};
   }
   if(c.id==="deadlinestatus"){
+    const isMeter=v.kind==="Поверка прибора";
+    const target=isMeter?"D2":"B2";
+    const statusFormula='=IF('+target+'<TODAY();"Просрочено";IF('+target+'-TODAY()<30;"< 30 дней";IF('+target+'-TODAY()<90;"< 90 дней";"В норме")))';
+    const deadlineFormulas=isMeter?{headers:["Ячейка","Формула поверки"],rows:[["D2 — следующая поверка","=EDATE(B2;C2)"],["E2 — статус поверки",statusFormula]]}:{headers:["Ячейка","Формула договора"],rows:[["E2 — статус договора",statusFormula]]};
+    const dateLabel=isMeter?"B2 · Дата последней поверки":"B2 · Дата окончания договора";
     const s=String(v.date??"");
     const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-    if(!m)return {value:"Укажи дату",description:"Выбери дату в поле.",deadlineTable:{headers:["Показатель","Значение"],rows:[]}};
+    if(!m)return {value:"Укажи дату",description:"Выбери дату в поле.",deadlineTable:{headers:["Показатель","Значение"],rows:[]},deadlineFormulas,dateLabel};
     const y=+m[1],mo=+m[2],d=+m[3];
     const check=new Date(y,mo-1,d);
-    if(check.getFullYear()!==y||check.getMonth()!==mo-1||check.getDate()!==d)return {value:"Укажи дату",description:"Такой даты нет.",deadlineTable:{headers:["Показатель","Значение"],rows:[]}};
+    if(check.getFullYear()!==y||check.getMonth()!==mo-1||check.getDate()!==d)return {value:"Укажи дату",description:"Такой даты нет.",deadlineTable:{headers:["Показатель","Значение"],rows:[]},deadlineFormulas,dateLabel};
     const dim=(yy,mm)=>new Date(yy,mm,0).getDate();
     const addMonths=(yy,mm,dd,k)=>{const t=yy*12+(mm-1)+k,ny=Math.floor(t/12),nm=t%12+1;return [ny,nm,Math.min(dd,dim(ny,nm))]};
     const meter=v.kind==="Поверка прибора",months=Number(v.interval)||0;
@@ -206,19 +216,19 @@ function calculate(c,v){
     const f=(yy,mm,dd)=>String(dd).padStart(2,"0")+"."+String(mm).padStart(2,"0")+"."+yy;
     const eom=f(dy,dm,dim(dy,dm));
     const rowsOut=[["Сегодня (TODAY)",f(...today)]];
-    if(meter)rowsOut.push(["Последняя поверка",f(y,mo,d)],["Интервал, месяцев",String(months)],["Следующая поверка (EDATE)",f(dy,dm,dd)]);
-    else rowsOut.push(["Окончание договора",f(dy,dm,dd)]);
-    rowsOut.push(["Конец месяца срока (EOMONTH)",eom],["Дней до срока",String(left)],["Статус",status]);
-    return {value:status,description:(meter?"Следующая поверка "+f(dy,dm,dd)+". ":"Окончание договора "+f(dy,dm,dd)+". ")+(left<0?"Срок прошёл "+(-left)+" дн. назад.":"Осталось дней: "+left+".")+" Расчёт на "+f(...today)+".",deadlineTable:{headers:["Показатель","Значение"],rows:rowsOut}};
+    if(meter)rowsOut.push(["B2 · Последняя поверка",f(y,mo,d)],["C2 · Интервал, месяцев",String(months)],["D2 · Следующая поверка (EDATE)",f(dy,dm,dd)]);
+    else rowsOut.push(["B2 · Окончание договора",f(dy,dm,dd)]);
+    rowsOut.push(["Конец месяца срока (EOMONTH)",eom],["Дней до срока",String(left)],["E2 · Статус",status]);
+    return {value:status,description:(meter?"Следующая поверка "+f(dy,dm,dd)+". ":"Окончание договора "+f(dy,dm,dd)+". ")+(left<0?"Срок прошёл "+(-left)+" дн. назад.":"Осталось дней: "+left+".")+" Расчёт на "+f(...today)+".",deadlineTable:{headers:["Показатель","Значение"],rows:rowsOut},deadlineFormulas,dateLabel};
   }
   if(c.id==="memolists"){
     const t=Number(String(v.threshold??"").replace(",","."));
-    if(String(v.threshold??"").trim()===""||!Number.isFinite(t))return {value:"Укажи порог",description:"Порог должен быть числом.",memoFiltered:{headers:c.table.headers,rows:[]},memoUnique:[],memoJoin:"",hits:[]};
+    if(String(v.threshold??"").trim()===""||!Number.isFinite(t))return {value:"Укажи порог",description:"Порог должен быть числом.",memoFiltered:{headers:c.table.headers,rows:[]},memoUnique:[...new Set(rows.map(r=>r[1]))],memoJoin:rows.filter(r=>r[1]===v.party&&r[3]!=="").map(r=>r[3]).join(", ")||"Нет договоров",memoParty:v.party,hits:[]};
     const hits=rows.map((r,i)=>r[2]>t?i:-1).filter(i=>i>=0);
     const uniq=[...new Set(rows.map(r=>r[1]))];
     const contracts=rows.filter(r=>r[1]===v.party&&r[3]!=="").map(r=>r[3]);
     const joined=contracts.join(", ");
-    return {value:hits.length?hits.length+" "+(hits.length%100>=11&&hits.length%100<=14?"узлов":hits.length%10===1?"узел":hits.length%10>=2&&hits.length%10<=4?"узла":"узлов"):"Нет узлов выше порога",description:(hits.length?"Небаланс выше "+fmt(t)+" м³: "+hits.map(i=>rows[i][0]).join(", ")+".":"Ни один узел не превышает "+fmt(t)+" м³.")+" Контрагентов без повторов: "+uniq.length+". Договоры «"+v.party+"»: "+(joined||"—")+".",hits,memoFiltered:{headers:c.table.headers,rows:hits.map(i=>rows[i]),numeric:[2]},memoUnique:uniq,memoJoin:joined,memoParty:v.party};
+    return {value:hits.length?hits.length+" "+(hits.length%100>=11&&hits.length%100<=14?"узлов":hits.length%10===1?"узел":hits.length%10>=2&&hits.length%10<=4?"узла":"узлов"):"Нет узлов выше порога",description:(hits.length?"Небаланс выше "+fmt(t)+" м³: "+hits.map(i=>rows[i][0]).join(", ")+".":"Ни один узел не превышает "+fmt(t)+" м³.")+" Контрагентов без повторов: "+uniq.length+". Договоры «"+v.party+"»: "+(joined||"Нет договоров")+".",hits,memoFiltered:{headers:c.table.headers,rows:hits.map(i=>rows[i]),numeric:[2]},memoUnique:uniq,memoJoin:joined||"Нет договоров",memoParty:v.party};
   }
   if(c.id==="powerqueryfolder"){
     const jan=rows.map(r=>[...r]);
