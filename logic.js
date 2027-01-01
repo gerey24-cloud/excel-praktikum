@@ -267,3 +267,17 @@ calculate = function(c,v) {
   return {value: hits.length+' к удалению', description:'Останется строк данных: '+(data.length-hits.length)+'. Ноль и формула остаются.', hits, copyFormulas:[{label:'Код VBA',formula:c.formula}]};
 };
 if(typeof module!=='undefined') module.exports={calculate,matches};
+
+// Daily lesson 35: cost at different prices
+const previousCalculateForCost = calculate;
+calculate = function(c,v) {
+  if(c.id !== 'sumproductcost') return previousCalculateForCost(c,v);
+  const prices = v.scenario === 'Единая цена' ? [9115.96,9115.96,9115.96] : [9115.96,9200,9050];
+  if(v.scenario === 'Нет цены в строке 3') prices[1] = '';
+  const volumes=[3,2,5];
+  c.table.rows = volumes.map((n,i)=>['Зона '+(i+1),n,prices[i]]);
+  if(prices.some(p=>p==='')) return {value:'Проверь цену',description:'В C3 нет цены. Итог не показан: пустое значение нельзя считать подтверждённым нулём.'};
+  const total=volumes.reduce((s,n,i)=>s+n*prices[i],0);
+  return {value:new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(total)+' ₽',description:'Сумма трёх произведений: '+volumes.map((n,i)=>n+' × '+fmt(prices[i])).join(' + ')+'.'};
+};
+if(typeof module!=='undefined') module.exports={calculate,matches};
